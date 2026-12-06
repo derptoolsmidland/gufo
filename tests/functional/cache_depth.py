@@ -87,8 +87,10 @@ def check_cache_depth(client, model, checks, chat_result, concurrency=4, server_
     branches = []
     for code in ("RED", "GREEN", "BLUE"):
         branch = deepcopy(messages)
-        branch[-1]["content"] = f"Rewritten archive response for branch {code}."
-        branch.append({"role": "user", "content": f"Reply with only {code}."})
+        # Worded as a plain next turn: "Rewritten archive response" made
+        # Qwen4 reason in visible text instead of replying (a 0.5-nat margin).
+        branch[-1]["content"] = f"Noted: branch {code}."
+        branch.append({"role": "user", "content": f"Turn 3.\nReply with only {code}."})
         branches.append((code, branch))
     with ThreadPoolExecutor(max_workers=min(len(branches), concurrency)) as executor:
         futures = [(code, executor.submit(chat, "depth_branch_" + code,
