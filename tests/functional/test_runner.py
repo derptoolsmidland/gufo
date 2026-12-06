@@ -681,8 +681,8 @@ class FunctionalRunnerTest(unittest.TestCase):
     def test_cache_depth_single_slot_keeps_branch_admission_order(self):
         requests, checks = self.run_cache_depth(concurrency=1)
         self.assertEqual([body["messages"][-1]["content"] for body in requests[3:6]],
-                         ["Reply with only RED.", "Reply with only GREEN.",
-                          "Reply with only BLUE."])
+                         [f"Turn 3.\nReply with only {code}."
+                          for code in ("RED", "GREEN", "BLUE")])
         self.assertEqual(set(checks["depth_branches"]), {"RED", "GREEN", "BLUE"})
 
     def test_cache_depth_rejects_lost_frontiers_and_retry_work(self):
