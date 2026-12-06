@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
@@ -235,7 +236,10 @@ void CheckSsmProjection(const void* w, const __half* x, float* projected,
 void CheckAttentionProjection(
     const void* weights, const __half* input, const float* projected,
     std::uint32_t batch, const gufo::models::qwen4exp::YarnRope& yarn = {}) {
-  constexpr std::uint32_t start = 131069;
+  // DIAGNOSTIC (fork only): GUFO_DIAG_START overrides the first position.
+  const std::uint32_t start = std::getenv("GUFO_DIAG_START") != nullptr
+      ? static_cast<std::uint32_t>(std::strtoul(std::getenv("GUFO_DIAG_START"), nullptr, 10))
+      : 131069U;
   const std::size_t query_bytes = (std::size_t(batch) * 6144 + 16) * 4;
   const std::size_t cache_bytes =
       (std::size_t(start + batch) * 512 + 16) * sizeof(__half);
