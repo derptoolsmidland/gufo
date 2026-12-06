@@ -318,9 +318,83 @@ void CheckAttentionProjection(
                "attention reference download");
       CheckHip(hipMemcpy(b.data(), actual[i], bytes, hipMemcpyDeviceToHost),
                "attention output download");
-      if (a != b)
+      if (a != b) {
+        // DIAGNOSTIC (fork only): describe the mismatch, then check which
+        // side is not repeatable.
+        const std::size_t es = i < 2 ? 4 : 2;
+        const std::size_t width = i < 2 ? 6144 : 512;
+        std::size_t diff = 0, first = bytes, last = 0, guard = 0;
+        for (std::size_t j = 0; j < bytes; ++j)
+          if (a[j] != b[j]) {
+            ++diff;
+            first = std::min(first, j);
+            last = j;
+            if (j < 8 * es || j >= bytes - 16 * es) ++guard;
+          }
+        std::cout << "MISMATCH yarn=" << int(yarn.enabled != 0)
+                  << " batch=" << batch << " rep=" << repetition
+                  << " buffer=" << i << " differing_bytes=" << diff
+                  << " guard_bytes=" << guard << " first_elem="
+                  << (first / es) - 8 << " last_elem=" << (last / es) - 8
+                  << " (row " << ((first / es) - 8) / width << " col "
+                  << ((first / es) - 8) % width << " .. row "
+                  << ((last / es) - 8) / width << " col "
+                  << ((last / es) - 8) % width << ")
+";
+        unsigned shown = 0;
+        for (std::size_t j = 8 * es; j + es <= bytes && shown < 6; j += es) {
+          if (std::memcmp(a.data() + j, b.data() + j, es) == 0) continue;
+          double va, vb;
+          if (es == 4) {
+            float fa, fb;
+            std::memcpy(&fa, a.data() + j, 4);
+            std::memcpy(&fb, b.data() + j, 4);
+            va = fa; vb = fb;
+          } else {
+            __half ha, hb;
+            std::memcpy(&ha, a.data() + j, 2);
+            std::memcpy(&hb, b.data() + j, 2);
+            va = __half2float(ha); vb = __half2float(hb);
+          }
+          std::cout << "  elem " << j / es - 8 << ": expected " << va
+                    << " actual " << vb << "
+";
+          ++shown;
+        }
+        // Is the fused graph repeatable? Replay three more times.
+        for (unsigned again = 0; again < 3; ++again) {
+          CheckHip(hipMemsetAsync(actual[i], 0xA5, bytes, stream), "diag guard");
+          CheckHip(hipGraphLaunch(replay, stream), "diag replay");
+          CheckHip(hipStreamSynchronize(stream), "diag wait");
+          std::vector<std::byte> c(bytes);
+          CheckHip(hipMemcpy(c.data(), actual[i], bytes, hipMemcpyDeviceToHost),
+                   "diag download");
+          std::cout << "  replay " << again << ": "
+                    << (c == a ? "equals expected" : c == b ? "equals the failing output" : "differs from both") << "
+";
+        }
+        // Is the reference repeatable? Recompute it into a fresh buffer.
+        void* fresh[4];
+        for (unsigned f = 0; f < 4; ++f)
+          fresh[f] = buffers.Make(f < 2 ? query_bytes : cache_bytes);
+        if (q::PrepareAttention(projected, 13312, device_gamma, device_gamma + 256,
+                                static_cast<float*>(fresh[0]) + 8,
+                                static_cast<float*>(fresh[1]) + 8,
+                                static_cast<__half*>(fresh[2]) + 8,
+                                static_cast<__half*>(fresh[3]) + 8, batch, 24, 2,
+                                256, 64, position, 1e7F, 1e-6F, nullptr, nullptr,
+                                false, yarn)) {
+          CheckHip(hipDeviceSynchronize(), "diag reference wait");
+          std::vector<std::byte> e(bytes);
+          CheckHip(hipMemcpy(e.data(), fresh[i], bytes, hipMemcpyDeviceToHost),
+                   "diag reference download");
+          std::cout << "  reference again: "
+                    << (e == a ? "equals expected" : e == b ? "equals the failing output" : "differs from both") << "
+";
+        }
         throw std::runtime_error(
             "attention fusion changed rounding, cache boundaries or replay");
+      }
     }
   }
   if (q::AttentionF16Gemm(weights, input, device_gamma, device_gamma + 256,
