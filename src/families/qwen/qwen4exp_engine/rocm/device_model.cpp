@@ -213,10 +213,10 @@ struct Uploader {
       return {};
     if (t.format_state != nullptr)
       return CopyFormat(t, hint);
-    // The dense and routed kernels do not decode Q6_K, nor the dense ones
-    // Q5_K (the model file's MTP block); re-encode them as Q8_0.
-    if (t.type == core::GgmlType::kQ6_K ||
-        (t.type == core::GgmlType::kQ5_K && t.experts == 1))
+    // The dense kernels decode neither Q6_K nor Q5_K (the model file's MTP
+    // block); re-encode those as Q8_0. Routed experts keep Q6_K.
+    if ((t.type == core::GgmlType::kQ6_K || t.type == core::GgmlType::kQ5_K) &&
+        t.experts == 1)
       return CopyAsQ8_0(t);
     return Copy(t);
   }
