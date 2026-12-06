@@ -339,8 +339,7 @@ void CheckAttentionProjection(
                   << " (row " << ((first / es) - 8) / width << " col "
                   << ((first / es) - 8) % width << " .. row "
                   << ((last / es) - 8) / width << " col "
-                  << ((last / es) - 8) % width << ")
-";
+                  << ((last / es) - 8) % width << ")\n";
         unsigned shown = 0;
         for (std::size_t j = 8 * es; j + es <= bytes && shown < 6; j += es) {
           if (std::memcmp(a.data() + j, b.data() + j, es) == 0) continue;
@@ -357,8 +356,7 @@ void CheckAttentionProjection(
             va = __half2float(ha); vb = __half2float(hb);
           }
           std::cout << "  elem " << j / es - 8 << ": expected " << va
-                    << " actual " << vb << "
-";
+                    << " actual " << vb << "\n";
           ++shown;
         }
         // Is the fused graph repeatable? Replay three more times.
@@ -370,8 +368,7 @@ void CheckAttentionProjection(
           CheckHip(hipMemcpy(c.data(), actual[i], bytes, hipMemcpyDeviceToHost),
                    "diag download");
           std::cout << "  replay " << again << ": "
-                    << (c == a ? "equals expected" : c == b ? "equals the failing output" : "differs from both") << "
-";
+                    << (c == a ? "equals expected" : c == b ? "equals the failing output" : "differs from both") << "\n";
         }
         // Is the reference repeatable? Recompute it into a fresh buffer.
         void* fresh[4];
@@ -389,8 +386,7 @@ void CheckAttentionProjection(
           CheckHip(hipMemcpy(e.data(), fresh[i], bytes, hipMemcpyDeviceToHost),
                    "diag reference download");
           std::cout << "  reference again: "
-                    << (e == a ? "equals expected" : e == b ? "equals the failing output" : "differs from both") << "
-";
+                    << (e == a ? "equals expected" : e == b ? "equals the failing output" : "differs from both") << "\n";
         }
         throw std::runtime_error(
             "attention fusion changed rounding, cache boundaries or replay");
